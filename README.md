@@ -82,6 +82,7 @@ update-itda restart                  # restart sessions only
 update-itda --yes                    # answer every question with its default
 update-itda restart --pane w14:p1    # only this pane
 update-itda restart --force          # also restart sessions that are up to date
+update-itda lang ko                  # show messages in Korean from now on
 ```
 
 On Windows the default for package upgrades is **no**, because the winget list often contains remote-access and sign-in tools. Answer `y`, or pick numbers such as `1 3 5-7`.
@@ -167,7 +168,15 @@ You have two copies of the tool and the session uses the other one. On Windows t
 <details>
 <summary><b>Change the language</b></summary>
 
-Messages are in English, or Korean on a Korean system. Set `UPDATE_ITDA_LANG` to `en` or `ko` to choose.
+Messages are in English unless you choose otherwise. Korean is also available.
+
+```sh
+update-itda lang ko    # Korean from now on
+update-itda lang en    # back to English
+update-itda lang       # show the current language
+```
+
+`--lang ko` changes it for one run only. The `UPDATE_ITDA_LANG` environment variable (`en` or `ko`) wins over the saved choice. The choice is kept in `~/.update-itda/settings.json`.
 
 </details>
 

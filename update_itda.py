@@ -5,6 +5,7 @@
   update-itda --check    look only, change nothing
   update-itda restart    restart sessions only
   update-itda --yes      answer every question with its default
+  update-itda lang ko    show messages in Korean from now on (back: lang en)
 
 Sessions are restarted when they run inside herdr (https://herdr.dev).
 Works on macOS (Homebrew) and Windows (winget). Needs only Python 3.9 or newer.
@@ -78,6 +79,7 @@ KO = {
   update-itda --check    확인만 (아무것도 바꾸지 않음)
   update-itda restart    세션 재시작만
   update-itda --yes      모든 질문에 기본값으로 답함
+  update-itda lang ko    앞으로 한국어로 표시 (영어로: lang en)
 
 세션 재시작은 herdr(https://herdr.dev) 안에서 실행 중인 세션이 대상입니다.
 macOS(Homebrew)와 Windows(winget)에서 동작하며 Python 3.9 이상만 있으면 됩니다.
@@ -144,7 +146,6 @@ macOS(Homebrew)와 Windows(winget)에서 동작하며 Python 3.9 이상만 있�
     "{pane} failed: {detail}": "{pane} 실패: {detail}",
     "The remaining {n} are not restarted, so the problem is not repeated":
         "같은 문제가 반복되지 않도록 남은 {n}개는 재시작하지 않습니다",
-    "update-itda [restart] [options]": "update-itda [restart] [옵션]",
     "commands": "명령",
     "options": "옵션",
     "restart sessions only (without it: also update packages and Claude/Codex)":
@@ -166,22 +167,68 @@ macOS(Homebrew)와 Windows(winget)에서 동작하며 Python 3.9 이상만 있�
     "Please check: ": "직접 확인해 주세요: ",
     "Failed: ": "실패: ",
     "Failed items: ": "실패한 항목: ",
+    "update-itda [restart | lang en|ko] [options]": "update-itda [restart | lang en|ko] [옵션]",
+    "set the language: en or ko (remembered)": "언어 설정: en 또는 ko (저장됨)",
+    "language for this run only: en or ko": "이번 실행에만 쓸 언어: en 또는 ko",
+    "Language: {name}": "언어: {name}",
+    "Change it with: update-itda lang en  or  update-itda lang ko":
+        "바꾸려면: update-itda lang en  또는  update-itda lang ko",
+    "Unknown language: {v}. Use en or ko.": "모르는 언어입니다: {v}. en 또는 ko를 쓰세요.",
+    "Language set to {name}.": "언어를 바꿨습니다: {name}",
+    "UPDATE_ITDA_LANG is set and still wins over this setting.":
+        "UPDATE_ITDA_LANG이 설정되어 있어 그 값이 이 설정보다 먼저 적용됩니다.",
+    "{name}: only after lang": "{name}: lang 뒤에만 쓸 수 있습니다",
 }
 
 
-def korean():
-    """UPDATE_ITDA_LANG=ko|en decides, else the shell's locale or the system language."""
-    chosen = os.environ.get("UPDATE_ITDA_LANG")
-    if chosen:
-        return chosen.lower().startswith("ko")
-    if any(os.environ.get(v, "").startswith("ko") for v in ("LC_ALL", "LC_MESSAGES", "LANG")):
-        return True
-    if WINDOWS:
-        import ctypes
-        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0xFF == 0x12
-    if sys.platform == "darwin":
-        return bool(re.match(r'\(\s*"?ko', capture(["defaults", "read", "-g", "AppleLanguages"], 5)[1]))
-    return False
+LANGUAGES = {"en": "English", "ko": "한국어"}
+SETTINGS = STATE / "settings.json"
+
+
+def saved_language():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            return json.load(f).get("lang")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def language(option=None):
+    """English unless the user chose otherwise: --lang, then UPDATE_ITDA_LANG, then `update-itda lang`."""
+    for chosen in (option, os.environ.get("UPDATE_ITDA_LANG"), saved_language()):
+        if chosen and chosen.lower()[:2] in LANGUAGES:
+            return chosen.lower()[:2]
+    return "en"
+
+
+def save_language(code):
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            settings = json.load(f)
+    except (OSError, ValueError):
+        settings = {}
+    settings = settings if isinstance(settings, dict) else {}
+    settings["lang"] = code
+    SETTINGS.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def step_language(value):
+    global KOREAN
+    if not value:
+        print(tr("Language: {name}", name=LANGUAGES[language()]))
+        print(tr("Change it with: update-itda lang en  or  update-itda lang ko"))
+        return 0
+    code = value.lower()[:2]
+    if code not in LANGUAGES:
+        print(tr("Unknown language: {v}. Use en or ko.", v=value))
+        return 2
+    save_language(code)
+    KOREAN = code == "ko"
+    print(tr("Language set to {name}.", name=LANGUAGES[code]))
+    if os.environ.get("UPDATE_ITDA_LANG"):
+        print(tr("UPDATE_ITDA_LANG is set and still wins over this setting."))
+    return 0
 
 
 def tr(text, **values):
@@ -1028,20 +1075,28 @@ def step_sessions(args, summary):
 
 def main():
     global KOREAN
-    KOREAN = korean()
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--lang")
+    KOREAN = language(pre.parse_known_args()[0].lang) == "ko"
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(prog="update-itda", usage=tr("update-itda [restart] [options]"), description=tr(__doc__),
+    ap = argparse.ArgumentParser(prog="update-itda", usage=tr("update-itda [restart | lang en|ko] [options]"), description=tr(__doc__),
                                  formatter_class=argparse.RawDescriptionHelpFormatter, add_help=False)
     ap._positionals.title, ap._optionals.title = tr("commands"), tr("options")
-    ap.add_argument("what", nargs="?", choices=["all", "restart"], default="all", metavar="restart",
+    ap.add_argument("what", nargs="?", choices=["all", "restart", "lang"], default="all", metavar="restart",
                     help=tr("restart sessions only (without it: also update packages and Claude/Codex)"))
+    ap.add_argument("value", nargs="?", metavar="lang en|ko", help=tr("set the language: en or ko (remembered)"))
     ap.add_argument("--help", "-h", action="help", help=tr("show this help"))
     ap.add_argument("--check", action="store_true", help=tr("look only, change nothing"))
     ap.add_argument("--yes", "-y", action="store_true", help=tr("answer every question with its default"))
     ap.add_argument("--pane", action="append", metavar="ID", help=tr("only this pane (can be repeated)"))
     ap.add_argument("--force", action="store_true", help=tr("also restart sessions that are up to date"))
+    ap.add_argument("--lang", metavar="en|ko", help=tr("language for this run only: en or ko"))
     args = ap.parse_args()
+    if args.what == "lang":
+        return step_language(args.value)
+    if args.value:
+        ap.error(tr("{name}: only after lang", name=args.value))
     summary = {"upgraded": 0, "restarted": 0, "skipped": 0, "failed": [], "check": []}
     steps = [(tr("AI sessions (herdr)"), step_sessions)]
     if args.what == "all":
@@ -1070,4 +1125,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # output cut short, e.g. by `| head`
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        code = 1
+    sys.exit(code)

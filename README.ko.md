@@ -71,6 +71,12 @@ Set-Content "$bin\update-itda.cmd" '@py -3 "%~dp0update_itda.py" %*'
 update-itda --check
 ```
 
+화면 문구는 기본이 영어입니다. 한국어로 보려면 한 번만 실행하세요.
+
+```sh
+update-itda lang ko
+```
+
 update-itda를 새 버전으로 바꾸려면 설치 명령을 다시 실행합니다. 제거하려면 위에서 만든 파일과 홈 폴더의 `.update-itda` 폴더를 지웁니다.
 
 ## 사용법
@@ -82,6 +88,7 @@ update-itda restart                  # 세션 재시작만
 update-itda --yes                    # 모든 질문에 기본값으로 답함
 update-itda restart --pane w14:p1    # 이 pane만
 update-itda restart --force          # 최신 버전 세션도 포함
+update-itda lang ko                  # 앞으로 한국어로 표시
 ```
 
 Windows에서는 패키지 업그레이드의 기본값이 **안 함**입니다. winget 목록에 원격 접속이나 인증 프로그램이 섞여 있는 경우가 많기 때문입니다. `y`를 입력하거나 `1 3 5-7`처럼 번호로 고르세요.
@@ -167,7 +174,15 @@ Windows (PowerShell):
 <details>
 <summary><b>언어 바꾸기</b></summary>
 
-한국어 시스템에서는 한국어로, 그 밖에는 영어로 나옵니다. `UPDATE_ITDA_LANG`을 `ko`나 `en`으로 설정하면 바꿀 수 있습니다.
+기본은 영어이며, 컴퓨터의 언어 설정과 관계없이 직접 고른 언어로 나옵니다.
+
+```sh
+update-itda lang ko    # 앞으로 한국어로
+update-itda lang en    # 영어로 되돌리기
+update-itda lang       # 지금 언어 보기
+```
+
+`--lang ko`는 이번 실행에만 적용됩니다. 환경 변수 `UPDATE_ITDA_LANG`(`en` 또는 `ko`)이 있으면 저장한 설정보다 먼저 적용됩니다. 설정은 `~/.update-itda/settings.json`에 저장됩니다.
 
 </details>
 

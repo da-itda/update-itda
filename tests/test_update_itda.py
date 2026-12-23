@@ -161,11 +161,21 @@ class Language(unittest.TestCase):
         for en, ko in update_itda.KO.items():
             self.assertEqual(set(re.findall(r"{\w+}", en)), set(re.findall(r"{\w+}", ko)), en)
 
-    def test_setting_wins(self):
-        with mock.patch.dict(os.environ, UPDATE_ITDA_LANG="en", LANG="ko_KR.UTF-8"):
-            self.assertFalse(update_itda.korean())
-        with mock.patch.dict(os.environ, UPDATE_ITDA_LANG="ko"):
-            self.assertTrue(update_itda.korean())
+    def test_english_unless_chosen(self):
+        with tempfile.TemporaryDirectory() as home, \
+                mock.patch.object(update_itda, "STATE", update_itda.Path(home)), \
+                mock.patch.object(update_itda, "SETTINGS", update_itda.Path(home) / "settings.json"), \
+                mock.patch.dict(os.environ, LANG="ko_KR.UTF-8", LC_ALL="ko_KR.UTF-8"):
+            os.environ.pop("UPDATE_ITDA_LANG", None)
+            self.assertEqual(update_itda.language(), "en")  # the system language does not count
+            update_itda.save_language("ko")
+            self.assertEqual(update_itda.language(), "ko")
+            self.assertEqual(update_itda.language("en"), "en")  # --lang wins
+            with mock.patch.dict(os.environ, UPDATE_ITDA_LANG="en"):
+                self.assertEqual(update_itda.language(), "en")
+                self.assertEqual(update_itda.language("ko"), "ko")
+            update_itda.save_language("en")
+            self.assertEqual(update_itda.language(), "en")
 
 
 class ToolCommand(unittest.TestCase):
